@@ -81,7 +81,7 @@ public sealed class WatchStore
             var since = DateTimeOffset.UtcNow.AddDays(-days);
             var records = ReadRecords().Where(x => x.FinishedUtc >= since);
             var temp = _path + ".tmp";
-            File.WriteAllLines(temp, records.Select(JsonSerializer.Serialize), new UTF8Encoding(false));
+            File.WriteAllLines(temp, records.Select(x => JsonSerializer.Serialize(x)), new UTF8Encoding(false));
             File.Move(temp, _path, true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
