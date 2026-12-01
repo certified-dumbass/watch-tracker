@@ -1,0 +1,51 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore Jellyfin.Plugin.WatchTracker/Jellyfin.Plugin.WatchTracker.csproj
+      - name: Build
+        run: dotnet build Jellyfin.Plugin.WatchTracker/Jellyfin.Plugin.WatchTracker.csproj -c Release --no-restore
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          cp Jellyfin.Plugin.WatchTracker/bin/Release/net10.0/Jellyfin.Plugin.WatchTracker.dll package/
+          echo '{"name":"Watch Tracker","guid":"0e98dceb-18be-429c-8a3c-5f852a118d31","version":"0.1.0.0","targetAbi":"12.4.0.0","framework":"net10.0","description":"Admin-only playback tracking for Jellyfin"}' > package/meta.json
+          cd package
+          zip -9 ../watch-tracker_0.1.0.0.zip ./*
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-tracker
+          path: watch-tracker_0.1.0.0.zip
+      - name: Publish release on successful main build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.0.0 >/dev/null 2>&1; then
+            gh release upload v0.1.0.0 watch-tracker_0.1.0.0.zip --clobber
+          else
+            gh release create v0.1.0.0 watch-tracker_0.1.0.0.zip --target "$GITHUB_SHA" --title "Watch Tracker v0.1.0.0" --notes "Initial beta release for Jellyfin 12.4.x"
+          fi
+      - name: Update Jellyfin manifest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/update_manifest.py
