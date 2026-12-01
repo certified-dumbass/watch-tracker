@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "guid": "0e98dceb-18be-429c-8a3c-5f852a118d31",
+    "name": "Watch Tracker",
+    "description": "Lightweight, local, admin-only playback tracking.",
+    "overview": "Playback history, basic statistics and CSV export.",
+    "owner": "certified-dumbass",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "Initial admin dashboard, playback history, filters, settings and CSV export.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/certified-dumbass/watch-tracker/releases/download/v0.1.0.0/watch-tracker_0.1.0.0.zip",
+        "checksum": "16696ebc037f3e2f81340d18860cf5f5",
+        "timestamp": "2026-12-01T12:29:14.486378Z"
+      }
+    ]
+  }
+]
