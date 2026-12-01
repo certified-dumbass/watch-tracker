@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Watch Tracker</title></head>
+<body>
+<div id="WatchTrackerPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+<div data-role="content"><div class="content-primary">
+<style>
+#WatchTrackerPage .wt-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+#WatchTrackerPage .wt-card{background:rgba(127,127,127,.1);border:1px solid rgba(127,127,127,.24);padding:16px;border-radius:10px}
+#WatchTrackerPage .wt-card strong{display:block;font-size:1.75rem;margin-top:8px}
+#WatchTrackerPage .wt-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:18px 0}
+#WatchTrackerPage .wt-toolbar>div{min-width:140px;flex:1}
+#WatchTrackerPage table{border-collapse:collapse;width:100%;margin:12px 0}
+#WatchTrackerPage th,#WatchTrackerPage td{padding:10px;text-align:left;border-bottom:1px solid rgba(127,127,127,.2)}
+#WatchTrackerPage .wt-scroll{overflow-x:auto}
+#WatchTrackerPage .wt-muted{opacity:.7}
+#WatchTrackerPage .wt-section{margin:28px 0}
+</style>
+<h2>Watch Tracker</h2>
+<p class="wt-muted">Admin-only playback history. Records stay on your Jellyfin server; earlier history is not imported.</p>
+<div class="wt-toolbar">
+<div><label class="inputLabel" for="wtDays">Time range</label><select id="wtDays" is="emby-select"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></select></div>
+<div><label class="inputLabel" for="wtUser">User</label><select id="wtUser" is="emby-select"><option value="">All users</option></select></div>
+<div><label class="inputLabel" for="wtType">Media type</label><select id="wtType" is="emby-select"><option value="">All media</option><option value="Movie">Movies</option><option value="Episode">Episodes</option><option value="Audio">Music</option></select></div>
+<button id="wtRefresh" type="button" is="emby-button" class="raised">Refresh</button>
+<button id="wtExport" type="button" is="emby-button" class="raised">Export CSV</button>
+</div>
+<div id="wtStatus" role="status" aria-live="polite"></div>
+<div class="wt-cards">
+<div class="wt-card">Total plays<strong id="wtTotal">—</strong></div>
+<div class="wt-card">Estimated watch time<strong id="wtHours">—</strong></div>
+<div class="wt-card">Active viewers<strong id="wtUsers">—</strong></div>
+<div class="wt-card">Completed plays<strong id="wtCompleted">—</strong></div>
+</div>
+<section class="wt-section"><h3>Top media</h3><div class="wt-scroll"><table><thead><tr><th>Title</th><th>Type</th><th>Plays</th><th>Hours</th></tr></thead><tbody id="wtTop"></tbody></table></div></section>
+<section class="wt-section"><h3>Recent playback</h3><div class="wt-scroll"><table><thead><tr><th>Time</th><th>User</th><th>Media</th><th>Client</th><th>Method</th><th>Watched</th><th>Progress</th></tr></thead><tbody id="wtRecent"></tbody></table></div></section>
+<section class="wt-section"><h3>Configuration</h3>
+<form id="wtSettings">
+<div class="checkboxContainer"><label class="emby-checkbox-label"><input id="wtEnabled" type="checkbox" is="emby-checkbox"><span>Enable recording</span></label></div>
+<div class="inputContainer"><label class="inputLabel" for="wtMin">Minimum played seconds</label><input id="wtMin" type="number" min="0" max="3600" is="emby-input"><div class="fieldDescription">Shorter sessions are ignored.</div></div>
+<div class="inputContainer"><label class="inputLabel" for="wtRetention">Retention (days)</label><input id="wtRetention" type="number" min="1" max="3650" is="emby-input"><div class="fieldDescription">Old sessions are pruned periodically, after every 100 saved sessions.</div></div>
+<div class="inputContainer"><label class="inputLabel" for="wtExcluded">Excluded user IDs</label><input id="wtExcluded" type="text" is="emby-input" placeholder="Comma-separated Jellyfin user GUIDs"><div class="fieldDescription">Excluded users are never recorded. Historical records are not deleted.</div></div>
+<button type="submit" is="emby-button" class="raised button-submit">Save settings</button>
+</form>
+</section>
+</div></div>
+<script type="text/javascript">
+(function () {
+    'use strict';
+    var root = document.querySelector('#WatchTrackerPage');
+    if (!root || root.dataset.wtBound === 'yes') return;
+    root.dataset.wtBound = 'yes';
+    var pluginId = '0e98dceb-18be-429c-8a3c-5f852a118d31';
+    var el = function (id) { return root.querySelector('#' + id); };
+    function params() {
+        var p = { days: el('wtDays').value };
+        if (el('wtUser').value) p.userId = el('wtUser').value;
+        if (el('wtType').value) p.type = el('wtType').value;
+        return p;
+    }
+    function td(tr, value) {
+        var cell = document.createElement('td');
+        cell.textContent = value == null ? '' : String(value);
+        tr.appendChild(cell);
+    }
+    function renderRows(body, entries, toCells) {
+        body.replaceChildren();
+        entries.forEach(function (item) {
+            var tr = document.createElement('tr');
+            toCells(item).forEach(function (value) { td(tr, value); });
+            body.appendChild(tr);
+        });
+    }
+    function watchTime(n) {
+        var secs = Math.max(0, Number(n) || 0);
+        return Math.floor(secs / 3600) + 'h ' + Math.floor((secs % 3600) / 60) + 'm';
+    }
+    function load() {
+        el('wtStatus').textContent = 'Loading data…';
+        ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('WatchTracker/Report', params()), dataType: 'json' })
+        .then(function (report) {
+            el('wtTotal').textContent = report.totalPlays;
+            el('wtHours').textContent = report.totalHours + 'h';
+            el('wtUsers').textContent = report.activeUsers;
+            el('wtCompleted').textContent = report.completedPlays;
+            renderRows(el('wtTop'), report.topMedia || [], function (x) { return [x.name, x.type, x.plays, x.hours]; });
+            renderRows(el('wtRecent'), report.recent || [], function (x) {
+                return [new Date(x.finishedUtc).toLocaleString(), x.username, x.itemName, x.client,
+                    x.playMethod, watchTime(x.watchedSeconds), x.percentComplete == null ? '—' : x.percentComplete + '%'];
+            });
+            var userSelect = el('wtUser'), selected = userSelect.value;
+            userSelect.replaceChildren();
+            var any = document.createElement('option'); any.value = ''; any.textContent = 'All users'; userSelect.appendChild(any);
+            (report.users || []).forEach(function (u) {
+                var option = document.createElement('option'); option.value = u.id; option.textContent = u.name; userSelect.appendChild(option);
+            });
+            userSelect.value = selected;
+            el('wtStatus').textContent = report.totalPlays ? '' : 'No matching playback sessions yet.';
+        }).catch(function (error) {
+            el('wtStatus').textContent = 'Failed to load: ' + (error && error.message ? error.message : 'check the server log');
+        });
+    }
+    function loadSettings() {
+        ApiClient.getPluginConfiguration(pluginId).then(function (cfg) {
+            el('wtEnabled').checked = cfg.Enabled;
+            el('wtMin').value = cfg.MinimumSeconds;
+            el('wtRetention').value = cfg.RetentionDays;
+            el('wtExcluded').value = cfg.ExcludedUserIds || '';
+        }).catch(function () { el('wtStatus').textContent = 'Could not load configuration'; });
+    }
+    root.addEventListener('pageshow', function () { loadSettings(); load(); });
+    ['wtDays', 'wtUser', 'wtType'].forEach(function (id) { el(id).addEventListener('change', load); });
+    el('wtRefresh').addEventListener('click', load);
+    el('wtExport').addEventListener('click', function () {
+        ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('WatchTracker/Export', params()), dataType: 'text' })
+        .then(function (csv) {
+            var objectUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            var a = document.createElement('a'); a.href = objectUrl; a.download = 'watch-tracker.csv'; a.click();
+            setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
+        }).catch(function () { el('wtStatus').textContent = 'CSV export failed.'; });
+    });
+    el('wtSettings').addEventListener('submit', function (e) {
+        e.preventDefault();
+        ApiClient.getPluginConfiguration(pluginId).then(function (cfg) {
+            cfg.Enabled = el('wtEnabled').checked;
+            cfg.MinimumSeconds = Number(el('wtMin').value);
+            cfg.RetentionDays = Number(el('wtRetention').value);
+            cfg.ExcludedUserIds = el('wtExcluded').value;
+            return ApiClient.updatePluginConfiguration(pluginId, cfg);
+        }).then(function (result) {
+            Dashboard.processPluginConfigurationUpdateResult(result);
+            load();
+        }).catch(function () { el('wtStatus').textContent = 'Could not save settings.'; });
+    });
+})();
+</script>
+</div></body></html>
